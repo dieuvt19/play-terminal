@@ -46,6 +46,7 @@ let history: HistoryEntry[] = [];
 let historyIndex = -1;
 let isPlaying = true;
 let busy = false;
+let searching = false;
 
 async function injectAdSkip() {
   await page.evaluate(() => {
@@ -151,6 +152,7 @@ async function stop() {
 }
 
 async function promptSearch() {
+  searching = true;
   process.stdin.setRawMode?.(false);
   const rl = readline.createInterface({
     input: process.stdin,
@@ -164,6 +166,7 @@ async function promptSearch() {
   process.stdin.resume();
   process.stdin.setRawMode?.(true);
   readline.emitKeypressEvents(process.stdin);
+  searching = false;
 
   if (keyword.trim()) await searchAndPlay(keyword.trim());
 }
@@ -234,6 +237,7 @@ async function run() {
 
   process.stdin.on("keypress", (str: string, key: readline.Key) => {
     if (!key) return;
+    if (searching) return;
     if (key.ctrl && key.name === "c") return shutdown();
 
     switch (true) {
