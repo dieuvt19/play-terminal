@@ -45,8 +45,10 @@ let page: Page;
 let history: HistoryEntry[] = [];
 let historyIndex = -1;
 let isPlaying = true;
+let isLooping = false;
 let busy = false;
 let searching = false;
+let lastError: string | null = null;
 
 async function injectAdSkip() {
   await page.evaluate(() => {
@@ -72,6 +74,18 @@ async function injectAdSkip() {
   });
 }
 
+async function applyLoopState() {
+  await page.evaluate((loop) => {
+    const v = document.querySelector("video") as HTMLVideoElement;
+    if (v) v.loop = loop;
+  }, isLooping);
+}
+
+async function toggleLoop() {
+  isLooping = !isLooping;
+  await applyLoopState();
+}
+
 async function getVideoTitle(): Promise<string> {
   try {
     return (await page.title()).replace(" - YouTube", "");
@@ -91,6 +105,7 @@ async function searchAndPlay(keyword: string) {
     .click({ force: true, timeout: 30000 });
   await page.waitForURL("**/watch*");
   await injectAdSkip();
+  await applyLoopState();
   isPlaying = true;
 
   const title = await getVideoTitle();
@@ -103,6 +118,7 @@ async function goToUrl(url: string) {
   await page.goto(url);
   await page.waitForSelector("video");
   await injectAdSkip();
+  await applyLoopState();
   isPlaying = true;
 }
 
@@ -126,6 +142,7 @@ async function next() {
   await nextBtn.click();
   await page.waitForURL("**/watch*");
   await injectAdSkip();
+  await applyLoopState();
   isPlaying = true;
 
   const title = await getVideoTitle();
@@ -179,19 +196,24 @@ function render() {
   console.clear();
   const current = history[historyIndex];
   const status = isPlaying ? "▶ Đang phát" : "⏸ Tạm dừng";
+  const loopStatus = isLooping ? "Bật" : "Tắt";
   const title = (current?.title ?? "—").slice(0, 34).padEnd(34);
 
   console.log("┌──────────────────────────────────────────────────┐");
   console.log(
-    `│ ${button("⏮ Prev")} ${button("⏯ Play/Pause")} ${button("⏭ Next")} ${button("⏹ Stop")} ${button("🔍 Search")} │`,
+    `│ ${button("⏮ Prev")} ${button("⏯ Play/Pause")} ${button("⏭ Next")} ${button("⏹ Stop")} ${button("🔁 Loop")} ${button("🔍 Search")} │`,
   );
   console.log("├──────────────────────────────────────────────────┤");
   console.log(`│ Đang phát : ${title} │`);
   console.log(`│ Trạng thái: ${status.padEnd(34)} │`);
+  console.log(`│ Lặp lại   : ${loopStatus.padEnd(34)} │`);
   console.log("└──────────────────────────────────────────────────┘");
   console.log(
-    "[←/p] Prev  [space] Play/Pause  [→/n] Next  [s] Stop  [/] Search  [q] Thoát",
+    "[←/p] Prev  [space] Play/Pause  [→/n] Next  [s] Stop  [l] Loop  [/] Search  [q] Thoát",
   );
+  if (lastError) {
+    console.log(`\n⚠ Lỗi: ${lastError}`);
+  }
 }
 
 async function withLock(fn: () => Promise<void>) {
@@ -199,8 +221,10 @@ async function withLock(fn: () => Promise<void>) {
   busy = true;
   try {
     await fn();
+    lastError = null;
   } catch (error) {
-    console.error(error);
+    isPlaying = false;
+    lastError = error instanceof Error ? error.message : String(error);
   } finally {
     busy = false;
     render();
@@ -220,7 +244,7 @@ async function run() {
   browser = await chromium.launch({
     headless: false,
     args: [
-      "--window-position=-10000,0",
+      // "--window-position=-10000,0",
       "--disable-blink-features=AutomationControlled",
     ],
     channel: isEdgeAvailable ? CHANNELS[0] : CHANNELS[1],
@@ -249,6 +273,8 @@ async function run() {
         return withLock(togglePlayPause);
       case key.name === "s":
         return withLock(stop);
+      case key.name === "l":
+        return withLock(toggleLoop);
       case str === "/":
         return withLock(promptSearch);
       case key.name === "q":
