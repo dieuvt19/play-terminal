@@ -20,13 +20,15 @@ function checkEdgeInstalled() {
         if (fs.existsSync(path)) return true;
       }
     } else if (platform === "darwin") {
-      execSync('mdfind "kMDItemCFBundleIdentifier == com.microsoft.edgemac"', {
+      if (execSync('mdfind "kMDItemCFBundleIdentifier == com.microsoft.edgemac"', {
         stdio: "ignore",
-      });
-      return true;
+      })) {
+        return true;
+      }
     } else if (platform === "linux") {
-      execSync("which microsoft-edge", { stdio: "ignore" });
-      return true;
+      if (execSync("which microsoft-edge", { stdio: "ignore" })) {
+        return true;
+      }
     }
   } catch (error) {
     return false;
@@ -238,7 +240,7 @@ async function shutdown() {
 }
 
 async function run() {
-  const keyword = process.argv[2] || "lofi chill";
+  const keyword = process.argv[2] || "bare minimum";
   const isEdgeAvailable = checkEdgeInstalled();
 
   browser = await chromium.launch({
